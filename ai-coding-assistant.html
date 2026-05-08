@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CodePilot — AI Coding Assistant</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0a0a0f;
+    --surface: #111118;
+    --surface2: #1a1a24;
+    --border: rgba(255,255,255,0.07);
+    --accent: #7c6cf8;
+    --accent2: #00e5c0;
+    --text: #f0eeff;
+    --muted: #6b6880;
+    --code-bg: #0d0d15;
+    --user-bubble: #1e1a3a;
+    --ai-bubble: #131320;
+    --font-display: 'Syne', sans-serif;
+    --font-mono: 'JetBrains Mono', monospace;
+    --radius: 16px;
+    --radius-sm: 10px;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 14px;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* Header */
+  .header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 16px 12px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    flex-shrink: 0;
+  }
+
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .logo-icon {
+    width: 32px;
+    height: 32px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    flex-shrink: 0;
+  }
+
+  .logo-name {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 18px;
+    letter-spacing: -0.03em;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .header-actions {
+    display: flex;
+    gap: 8px;
+  }
+
+  .icon-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--surface2);
+    color: var(--muted);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    transition: all .15s;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .icon-btn:active { background: var(--accent); color: #fff; transform: scale(0.94); }
+
+  /* Quick actions */
+  .quick-bar {
+    display: flex;
+    gap: 8px;
+    padding: 10px 16px;
+    overflow-x: auto;
+    flex-shrink: 0;
+    scrollbar-width: none;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .quick-bar::-webkit-scrollbar { display: none; }
+
+  .chip {
+    white-space: nowrap;
+    padding: 6px 12px;
+    border-radius: 20px;
+    border: 1px solid var(--border);
+    background: var(--surface2);
+    color: var(--muted);
+    font-size: 12px;
+    font-family: var(--font-mono);
+    cursor: pointer;
+    transition: all .15s;
+    -webkit-tap-highlight-color: transparent;
+    flex-shrink: 0;
+  }
+  .chip:active, .chip.active {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: rgba(124,108,248,.1);
+  }
+
+  /* Messages */
+  .messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    scroll-behavior: smooth;
+  }
+  .messages::-webkit-scrollbar { width: 3px; }
+  .messages::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  .msg {
+    display: flex;
+    gap: 10px;
+    animation: fadeUp .3s ease;
+  }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .msg.user { flex-direction: row-reverse; }
+
+  .avatar {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    margin-top: 2px;
+  }
+  .avatar.ai {
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+  }
+  .avatar.user-av {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .bubble {
+    max-width: calc(100% - 50px);
+    padding: 12px 14px;
+    border-radius: var(--radius);
+    line-height: 1.6;
+    font-size: 13.5px;
+  }
+
+  .msg.ai .bubble {
+    background: var(--ai-bubble);
+    border: 1px solid var(--border);
+    border-top-left-radius: 4px;
+    color: var(--text);
+  }
+  .msg.user .bubble {
+    background: var(--user-bubble);
+    border: 1px solid rgba(124,108,248,.25);
+    border-top-right-radius: 4px;
+    color: var(--text);
+  }
+
+  /* Code blocks inside bubbles */
+  .code-block {
+    margin: 10px 0 4px;
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+    border: 1px solid var(--border);
+  }
+  .code-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 12px;
+    background: var(--surface2);
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .code-lang {
+    color: var(--accent2);
+    font-weight: 500;
+  }
+  .copy-btn {
+    background: none;
+    border: none;
+    color: var(--muted);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    cursor: pointer;
+    padding: 2px 6px;
+    border-radius: 4px;
+    transition: color .15s;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .copy-btn:active { color: var(--accent2); }
+
+  pre {
+    background: var(--code-bg);
+    padding: 12px;
+    overflow-x: auto;
+    font-size: 12.5px;
+    line-height: 1.7;
+    color: #c9c0ff;
+  }
+  pre::-webkit-scrollbar { height: 3px; }
+  pre::-webkit-scrollbar-thumb { background: var(--border); }
+
+  .kw { color: #ff79c6; }
+  .fn { color: var(--accent2); }
+  .str { color: #f1fa8c; }
+  .cm { color: #555577; font-style: italic; }
+  .num { color: #bd93f9; }
+
+  /* Typing indicator */
+  .typing {
+    display: flex;
+    gap: 4px;
+    padding: 14px;
+    align-items: center;
+  }
+  .typing span {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--muted);
+    animation: bounce .9s infinite;
+  }
+  .typing span:nth-child(2) { animation-delay: .15s; }
+  .typing span:nth-child(3) { animation-delay: .3s; }
+  @keyframes bounce {
+    0%,60%,100% { transform: translateY(0); opacity:.4; }
+    30% { transform: translateY(-5px); opacity:1; }
+  }
+
+  /* Model badge */
+  .model-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11px;
+    color: var(--accent);
+    margin-bottom: 6px;
+    opacity: .7;
+  }
+  .model-dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--accent2);
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse {
+    0%,100% { opacity:1; }
+    50% { opacity:.3; }
+  }
+
+  /* Input area */
+  .input-area {
+    padding: 10px 12px 14px;
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  .input-box {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 8px 8px 8px 14px;
+    transition: border-color .2s;
+  }
+  .input-box:focus-within {
+    border-color: rgba(124,108,248,.5);
+  }
+
+  textarea {
+    flex: 1;
+    background: none;
+    border: none;
+    outline: none;
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 13.5px;
+    line-height: 1.5;
+    resize: none;
+    max-height: 120px;
+    min-height: 22px;
+  }
+  textarea::placeholder { color: var(--muted); }
+
+  .send-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    border: none;
+    background: linear-gradient(135deg, var(--accent), #5a4fd8);
+    color: #fff;
+    font-size: 16px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all .15s;
+    flex-shrink: 0;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .send-btn:active { transform: scale(0.92); }
+  .send-btn:disabled { opacity: .3; cursor: default; }
+
+  .input-tools {
+    display: flex;
+    gap: 6px;
+    padding: 8px 2px 0;
+  }
+  .tool-chip {
+    font-size: 11px;
+    padding: 4px 10px;
+    border-radius: 20px;
+    border: 1px solid var(--border);
+    background: none;
+    color: var(--muted);
+    font-family: var(--font-mono);
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: all .15s;
+  }
+  .tool-chip.on {
+    border-color: var(--accent2);
+    color: var(--accent2);
+    background: rgba(0,229,192,.08);
+  }
+  .tool-chip:active { opacity: .6; }
+
+  /* Welcome state */
+  .welcome {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    flex: 1;
+    padding: 24px;
+    text-align: center;
+    gap: 12px;
+  }
+  .welcome-icon {
+    width: 56px;
+    height: 56px;
+    border-radius: 16px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 26px;
+    margin-bottom: 4px;
+  }
+  .welcome h2 {
+    font-family: var(--font-display);
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+  }
+  .welcome p {
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.6;
+    max-width: 280px;
+  }
+  .welcome-chips {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+    margin-top: 8px;
+  }
+  .welcome-chip {
+    padding: 11px 16px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--surface2);
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    cursor: pointer;
+    text-align: left;
+    line-height: 1.4;
+    transition: all .15s;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .welcome-chip:active {
+    border-color: var(--accent);
+    background: rgba(124,108,248,.1);
+  }
+  .welcome-chip-label {
+    color: var(--muted);
+    font-size: 11px;
+    display: block;
+    margin-bottom: 2px;
+  }
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<div class="header">
+  <div class="logo">
+    <div class="logo-icon">⚡</div>
+    <span class="logo-name">CodePilot</span>
+  </div>
+  <div class="header-actions">
+    <button class="icon-btn" title="New chat" onclick="resetChat()">✦</button>
+    <button class="icon-btn" title="Settings">⚙</button>
+  </div>
+</div>
+
+<!-- Quick mode chips -->
+<div class="quick-bar">
+  <div class="chip active" onclick="setMode(this,'General')">💬 General</div>
+  <div class="chip" onclick="setMode(this,'Debug')">🐛 Debug</div>
+  <div class="chip" onclick="setMode(this,'Explain')">📖 Explain</div>
+  <div class="chip" onclick="setMode(this,'Refactor')">🔄 Refactor</div>
+  <div class="chip" onclick="setMode(this,'Test')">🧪 Tests</div>
+  <div class="chip" onclick="setMode(this,'Optimize')">⚡ Optimize</div>
+</div>
+
+<!-- Messages -->
+<div class="messages" id="messages">
+  <div class="welcome" id="welcome">
+    <div class="welcome-icon">⚡</div>
+    <h2>CodePilot</h2>
+    <p>Your AI coding assistant. Ask anything — debug, explain, refactor, or write code from scratch.</p>
+    <div class="welcome-chips">
+      <button class="welcome-chip" onclick="fillPrompt(this.dataset.p)" data-p="Why is my React useEffect running twice?">
+        <span class="welcome-chip-label">Debug</span>
+        Why is my React useEffect running twice?
+      </button>
+      <button class="welcome-chip" onclick="fillPrompt(this.dataset.p)" data-p="Write a Python function to parse JSON from an API response with error handling">
+        <span class="welcome-chip-label">Generate</span>
+        Write a Python function to parse JSON with error handling
+      </button>
+      <button class="welcome-chip" onclick="fillPrompt(this.dataset.p)" data-p="Explain how async/await works in JavaScript with a simple example">
+        <span class="welcome-chip-label">Explain</span>
+        Explain async/await in JavaScript with an example
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Input area -->
+<div class="input-area">
+  <div class="input-box">
+    <textarea id="input" rows="1" placeholder="Ask about your code..." onkeydown="handleKey(event)" oninput="autoResize(this)"></textarea>
+    <button class="send-btn" id="sendBtn" onclick="sendMessage()">➤</button>
+  </div>
+  <div class="input-tools">
+    <button class="tool-chip on" id="toggle-search" onclick="toggleTool(this)">🔍 Web search</button>
+    <button class="tool-chip" id="toggle-snippets" onclick="toggleTool(this)">📎 Paste code</button>
+    <button class="tool-chip" id="toggle-voice" onclick="toggleTool(this)">🎤 Voice</button>
+  </div>
+</div>
+
+<script>
+const API_URL = "https://api.anthropic.com/v1/messages";
+let currentMode = "General";
+let history = [];
+let isLoading = false;
+
+const systemPrompts = {
+  General: "You are CodePilot, an expert AI coding assistant. Be concise, practical, and use code examples when helpful. Format code in triple backticks with a language tag.",
+  Debug: "You are CodePilot in Debug mode. Help find and fix bugs. Ask for error messages and stack traces. Be systematic.",
+  Explain: "You are CodePilot in Explain mode. Explain code concepts clearly with simple analogies and examples. Break down complex topics step by step.",
+  Refactor: "You are CodePilot in Refactor mode. Suggest clean, efficient rewrites. Explain the improvements you're making.",
+  Test: "You are CodePilot in Test mode. Help write unit tests, integration tests, and explain testing best practices.",
+  Optimize: "You are CodePilot in Optimize mode. Focus on performance improvements, time complexity, and efficiency."
+};
+
+function setMode(el, mode) {
+  document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+  el.classList.add('active');
+  currentMode = mode;
+}
+
+function toggleTool(el) {
+  el.classList.toggle('on');
+}
+
+function fillPrompt(text) {
+  document.getElementById('input').value = text;
+  autoResize(document.getElementById('input'));
+  document.getElementById('input').focus();
+}
+
+function autoResize(el) {
+  el.style.height = 'auto';
+  el.style.height = Math.min(el.scrollHeight, 120) + 'px';
+}
+
+function handleKey(e) {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    sendMessage();
+  }
+}
+
+function resetChat() {
+  history = [];
+  const msgs = document.getElementById('messages');
+  msgs.innerHTML = `<div class="welcome" id="welcome">
+    <div class="welcome-icon">⚡</div>
+    <h2>CodePilot</h2>
+    <p>Your AI coding assistant. Ask anything — debug, explain, refactor, or write code from scratch.</p>
+    <div class="welcome-chips">
+      <button class="welcome-chip" onclick="fillPrompt(this.dataset.p)" data-p="Why is my React useEffect running twice?">
+        <span class="welcome-chip-label">Debug</span>Why is my React useEffect running twice?</button>
+      <button class="welcome-chip" onclick="fillPrompt(this.dataset.p)" data-p="Write a Python function to parse JSON from an API response with error handling">
+        <span class="welcome-chip-label">Generate</span>Write a Python function to parse JSON with error handling</button>
+      <button class="welcome-chip" onclick="fillPrompt(this.dataset.p)" data-p="Explain how async/await works in JavaScript with a simple example">
+        <span class="welcome-chip-label">Explain</span>Explain async/await in JavaScript with an example</button>
+    </div>
+  </div>`;
+}
+
+function appendMsg(role, content) {
+  const welcome = document.getElementById('welcome');
+  if (welcome) welcome.remove();
+
+  const msgs = document.getElementById('messages');
+  const div = document.createElement('div');
+  div.className = `msg ${role}`;
+
+  const avatar = document.createElement('div');
+  avatar.className = `avatar ${role === 'ai' ? 'ai' : 'user-av'}`;
+  avatar.textContent = role === 'ai' ? '⚡' : 'You';
+
+  const bubble = document.createElement('div');
+  bubble.className = 'bubble';
+
+  if (role === 'ai') {
+    const badge = document.createElement('div');
+    badge.className = 'model-badge';
+    badge.innerHTML = `<span class="model-dot"></span> CodePilot · ${currentMode}`;
+    bubble.appendChild(badge);
+  }
+
+  const rendered = renderContent(content);
+  bubble.insertAdjacentHTML('beforeend', rendered);
+
+  div.appendChild(avatar);
+  div.appendChild(bubble);
+  msgs.appendChild(div);
+  msgs.scrollTop = msgs.scrollHeight;
+}
+
+function renderContent(text) {
+  const parts = text.split(/(```[\s\S]*?```)/g);
+  return parts.map(part => {
+    if (part.startsWith('```')) {
+      const lines = part.slice(3).split('\n');
+      const lang = lines[0].trim() || 'code';
+      const code = lines.slice(1).join('\n').replace(/```$/, '').trimEnd();
+      const escaped = code.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+      return `<div class="code-block">
+        <div class="code-header">
+          <span class="code-lang">${lang}</span>
+          <button class="copy-btn" onclick="copyCode(this)">copy</button>
+        </div>
+        <pre>${highlighted(escaped, lang)}</pre>
+      </div>`;
+    }
+    return `<span>${part.replace(/\n/g,'<br>')}</span>`;
+  }).join('');
+}
+
+function highlighted(code, lang) {
+  if (!['js','javascript','ts','typescript','python','py','jsx','tsx'].includes(lang)) return code;
+  return code
+    .replace(/\b(const|let|var|function|return|if|else|for|while|class|import|export|from|async|await|def|print|elif|in|and|or|not|True|False|None|new|typeof|=&gt;)\b/g, '<span class="kw">$1</span>')
+    .replace(/(["'`])(?:(?!\1)[^\\]|\\.)*?\1/g, '<span class="str">$&</span>')
+    .replace(/\b(\d+\.?\d*)\b/g, '<span class="num">$1</span>')
+    .replace(/(\/\/[^\n]*|#[^\n]*)/g, '<span class="cm">$1</span>');
+}
+
+function copyCode(btn) {
+  const code = btn.closest('.code-block').querySelector('pre').innerText;
+  navigator.clipboard.writeText(code).then(() => {
+    btn.textContent = 'copied!';
+    setTimeout(() => btn.textContent = 'copy', 1500);
+  });
+}
+
+function addTyping() {
+  const welcome = document.getElementById('welcome');
+  if (welcome) welcome.remove();
+  const msgs = document.getElementById('messages');
+  const div = document.createElement('div');
+  div.className = 'msg ai';
+  div.id = 'typing-indicator';
+  div.innerHTML = `<div class="avatar ai">⚡</div><div class="bubble"><div class="typing"><span></span><span></span><span></span></div></div>`;
+  msgs.appendChild(div);
+  msgs.scrollTop = msgs.scrollHeight;
+}
+
+function removeTyping() {
+  const t = document.getElementById('typing-indicator');
+  if (t) t.remove();
+}
+
+async function sendMessage() {
+  if (isLoading) return;
+  const input = document.getElementById('input');
+  const text = input.value.trim();
+  if (!text) return;
+
+  isLoading = true;
+  input.value = '';
+  input.style.height = 'auto';
+  document.getElementById('sendBtn').disabled = true;
+
+  appendMsg('user', text);
+  history.push({ role: 'user', content: text });
+  addTyping();
+
+  try {
+    const res = await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 1000,
+        system: systemPrompts[currentMode],
+        messages: history
+      })
+    });
+    const data = await res.json();
+    removeTyping();
+    const reply = data.content?.[0]?.text || 'Sorry, something went wrong.';
+    history.push({ role: 'assistant', content: reply });
+    appendMsg('ai', reply);
+  } catch (e) {
+    removeTyping();
+    appendMsg('ai', 'Network error. Check your connection and try again.');
+  }
+
+  isLoading = false;
+  document.getElementById('sendBtn').disabled = false;
+}
+</script>
+</body>
+</html>
